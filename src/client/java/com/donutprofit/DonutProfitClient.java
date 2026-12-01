@@ -3,10 +3,7 @@ package com.donutprofit;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
@@ -69,43 +66,6 @@ public class DonutProfitClient implements ClientModInitializer {
             }
             return message;
         });
-
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(ClientCommandManager.literal("profit")
-                    .then(ClientCommandManager.literal("stats").executes(ctx -> {
-                        double hour = getProfitSince(60L * 60 * 1000);
-                        double day = getProfitSince(24L * 60 * 60 * 1000);
-                        double week = getProfitSince(7L * 24 * 60 * 60 * 1000);
-                        double month = getProfitSince(30L * 24 * 60 * 60 * 1000);
-
-                        ctx.getSource().sendFeedback(Component.literal("§6§l=== DONUT PROFIT ==="));
-                        ctx.getSource().sendFeedback(Component.literal("§7Ora: §f" + colorizeAmount(hour)));
-                        ctx.getSource().sendFeedback(Component.literal("§7Giorno: §f" + colorizeAmount(day)));
-                        ctx.getSource().sendFeedback(Component.literal("§7Settimana: §f" + colorizeAmount(week)));
-                        ctx.getSource().sendFeedback(Component.literal("§7Mese: §f" + colorizeAmount(month)));
-                        return 1;
-                    }))
-                    .then(ClientCommandManager.literal("reset").executes(ctx -> {
-                        TRANSACTIONS.clear();
-                        saveTransactions();
-                        ctx.getSource().sendFeedback(Component.literal("§6[DonutProfit] §eStorico azzerato!"));
-                        return 1;
-                    }))
-                    .then(ClientCommandManager.literal("test")
-                            .then(ClientCommandManager.argument("amount", DoubleArgumentType.doubleArg())
-                                    .executes(ctx -> {
-                                        double val = DoubleArgumentType.getDouble(ctx, "amount");
-                                        addTransaction(val);
-                                        ctx.getSource().sendFeedback(Component.literal("§7Test transazione: " + colorizeAmount(val)));
-                                        return 1;
-                                    }))));
-        });
-    }
-
-    private String colorizeAmount(double val) {
-        if (val > 0) return "§a+" + formatMoney(val);
-        if (val < 0) return "§c" + formatMoney(val);
-        return "§7$0";
     }
 
     private Double parseMoneyDelta(String text) {
@@ -163,7 +123,7 @@ public class DonutProfitClient implements ClientModInitializer {
         }
     }
 
-    private double getProfitSince(long durationMs) {
+    public static double getProfitSince(long durationMs) {
         long cutoff = System.currentTimeMillis() - durationMs;
         double total = 0;
         for (Transaction t : TRANSACTIONS) {
