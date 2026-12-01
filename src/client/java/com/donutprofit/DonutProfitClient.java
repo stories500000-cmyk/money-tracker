@@ -8,18 +8,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.Identifier;
-import net.minecraft.ChatFormatting;
 
 import java.io.File;
 import java.io.FileReader;
@@ -47,8 +39,6 @@ public class DonutProfitClient implements ClientModInitializer {
     private static final List<Transaction> TRANSACTIONS = new ArrayList<>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final File SAVE_FILE = FabricLoader.getInstance().getConfigDir().resolve("donutprofit.json").toFile();
-
-    private static boolean hudVisible = true;
 
     private static final Pattern MONEY_PATTERN = Pattern.compile("([+-]?)\\$([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]+)?|[0-9]+(?:\\.[0-9]+)?)([KMBTkmbt]?)");
     private static final Pattern GAIN_WORDS = Pattern.compile("(?i)(sold|bought your|received|earned|you won|\\+\\$|sold items|order completed|claimed)");
@@ -80,17 +70,19 @@ public class DonutProfitClient implements ClientModInitializer {
             return message;
         });
 
-        HudElementRegistry.attachElementAfter(
-                VanillaHudElements.CHAT,
-                Identifier.fromNamespaceAndPath("donutprofit", "hud"),
-                this::renderHud
-        );
-
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommandManager.literal("profit")
-                    .then(ClientCommandManager.literal("toggle").executes(ctx -> {
-                        hudVisible = !hudVisible;
-                        ctx.getSource().sendFeedback(Component.literal("§6[DonutProfit] §fHUD " + (hudVisible ? "§aAttivato" : "§cDisattivato")));
+                    .then(ClientCommandManager.literal("stats").executes(ctx -> {
+                        double hour = getProfitSince(60L * 60 * 1000);
+                        double day = getProfitSince(24L * 60 * 60 * 1000);
+                        double week = getProfitSince(7L * 24 * 60 * 60 * 1000);
+                        double month = getProfitSince(30L * 24 * 60 * 60 * 1000);
+
+                        ctx.getSource().sendFeedback(Component.literal("§6§l=== DONUT PROFIT ==="));
+                        ctx.getSource().sendFeedback(Component.literal("§7Ora: §f" + colorizeAmount(hour)));
+                        ctx.getSource().sendFeedback(Component.literal("§7Giorno: §f" + colorizeAmount(day)));
+                        ctx.getSource().sendFeedback(Component.literal("§7Settimana: §f" + colorizeAmount(week)));
+                        ctx.getSource().sendFeedback(Component.literal("§7Mese: §f" + colorizeAmount(month)));
                         return 1;
                     }))
                     .then(ClientCommandManager.literal("reset").executes(ctx -> {
@@ -104,14 +96,16 @@ public class DonutProfitClient implements ClientModInitializer {
                                     .executes(ctx -> {
                                         double val = DoubleArgumentType.getDouble(ctx, "amount");
                                         addTransaction(val);
-                                        if (val >= 0) {
-                                            ctx.getSource().sendFeedback(Component.literal("§7Test transazione: §a+" + formatMoney(val)));
-                                        } else {
-                                            ctx.getSource().sendFeedback(Component.literal("§7Test transazione: §c" + formatMoney(val)));
-                                        }
+                                        ctx.getSource().sendFeedback(Component.literal("§7Test transazione: " + colorizeAmount(val)));
                                         return 1;
                                     }))));
         });
+    }
+
+    private String colorizeAmount(double val) {
+        if (val > 0) return "§a+" + formatMoney(val);
+        if (val < 0) return "§c" + formatMoney(val);
+        return "§7$0";
     }
 
     private Double parseMoneyDelta(String text) {
@@ -178,50 +172,6 @@ public class DonutProfitClient implements ClientModInitializer {
             }
         }
         return total;
-    }
-
-    private void renderHud(DrawContext context, RenderTickCounter tickCounter) {
-        if (!hudVisible) return;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.options.hideGui) return;
-
-        TextRenderer tr = client.font;
-
-        double hour = getProfitSince(60L * 60 * 1000);
-        double day = getProfitSince(24L * 60 * 60 * 1000);
-        double week = getProfitSince(7L * 24 * 60 * 60 * 1000);
-        double month = getProfitSince(30L * 24 * 60 * 60 * 1000);
-
-        int x = 8;
-        int y = 8;
-        int width = 148;
-        int height = 74;
-
-        context.fill(x, y, x + width, y + height, 0xB8101218);
-        int accentColor = day >= 0 ? 0xFF2EE66B : 0xFFFF4757;
-        context.fill(x, y, x + width, y + 2, accentColor);
-
-        context.fill(x, y + height - 1, x + width, y + height, 0x44FFFFFF);
-        context.fill(x, y, x + 1, y + height, 0x44FFFFFF);
-        context.fill(x + width - 1, y, x + width, y + height, 0x44FFFFFF);
-
-        context.drawString(tr, Component.literal("DONUT PROFIT").withStyle(ChatFormatting.BOLD, ChatFormatting.GOLD), x + 7, y + 6, 0xFFFFFF, true);
-        context.fill(x + 6, y + 17, x + width - 6, y + 18, 0x33FFFFFF);
-
-        drawRow(context, tr, "Ora:", hour, x + 7, y + 22, width - 14);
-        drawRow(context, tr, "Giorno:", day, x + 7, y + 34, width - 14);
-        drawRow(context, tr, "Settimana:", week, x + 7, y + 46, width - 14);
-        drawRow(context, tr, "Mese:", month, x + 7, y + 58, width - 14);
-    }
-
-    private void drawRow(DrawContext context, TextRenderer tr, String label, double value, int x, int y, int innerWidth) {
-        context.drawString(tr, label, x, y, 0xFFB8C0CC, true);
-
-        String formatted = (value > 0 ? "+" : "") + formatMoney(value);
-        int color = value > 0 ? 0xFF55FF55 : (value < 0 ? 0xFFFF5555 : 0xFFAAAAAA);
-
-        int valWidth = tr.width(formatted);
-        context.drawString(tr, formatted, x + innerWidth - valWidth, y, color, true);
     }
 
     public static String formatMoney(double amount) {
